@@ -33,15 +33,15 @@ function writeIfChanged_(sheet, col1, oldArr, newArr) {
   sheet.getRange(2, col1, newArr.length, 1).setValues(newArr);
 }
 
-function zakupusNote_(value) {
+function supplierSevenNote_(value) {
   const text = String(value === null || value === undefined ? "" : value).trim();
-  if (/(?:^|[;\n])\s*закупка\s*(?=$|[;\n])/i.test(text)) return text;
-  return text ? text + "; Закупка" : "Закупка";
+  if (/(?:^|[;\n])\s*постачальник\s*(?=$|[;\n])/i.test(text)) return text;
+  return text ? text + "; Постачальник" : "Постачальник";
 }
 
-function markZakupusNotes() {
+function markSupplierSevenNotes() {
   const lock = LockService.getScriptLock();
-  if (!lock.tryLock(30000)) throw new Error("Дождитесь окончания обновления Zakupus");
+  if (!lock.tryLock(30000)) throw new Error("Дождитесь окончания обновления SupplierSeven");
   try {
     const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName("Лист1");
     if (!sheet || sheet.getRange(1, 33).getValue() !== "Особисті_нотатки") throw new Error("Колонка заметок не найдена");
@@ -55,14 +55,14 @@ function markZakupusNotes() {
       if (formulas[i][0]) { skippedFormulas++; return [formulas[i][0]]; }
       const current = r[0];
       if (String(codes[i][0] ?? "").trim()) {
-        const next = zakupusNote_(current);
+        const next = supplierSevenNote_(current);
         if (next !== String(current ?? "")) changed++;
         return [next.startsWith("=") ? "'" + next : next];
       }
       return [typeof current === "string" && current.startsWith("=") ? "'" + current : current];
     });
     range.setValues(output);
-    console.log("Закупка: отмечено строк " + changed + ", формул пропущено " + skippedFormulas);
+    console.log("Постачальник: отмечено строк " + changed + ", формул пропущено " + skippedFormulas);
   } finally { lock.releaseLock(); }
 }
 
@@ -70,7 +70,7 @@ function updateFeedUnlocked_() {
   const t0 = Date.now();
   const lap = name => console.log('⏱ ' + name + ': ' + Math.round((Date.now() - t0) / 1000) + ' с');
 
-  const warehouse = loadZakupusWarehouse_();
+  const warehouse = loadSupplierSevenWarehouse_();
   lap('склад загружен');
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const sheet = ss.getSheetByName("Лист1");
@@ -125,7 +125,7 @@ function updateFeedUnlocked_() {
     lap('тарифы загружены');
 
     console.log("Загрузка основного фида поставщика...");
-    const source = fetchZakupusPart_(0);
+    const source = fetchSupplierSevenPart_(0);
     const xml = source.text.split("<offers>", 1)[0];
 
     const catRateMap = {};
@@ -165,7 +165,7 @@ function updateFeedUnlocked_() {
     const headers = ["Код_товару", "Назва_позиції", "Назва_позиції_укр", "Пошукові_запити", "Пошукові_запити_укр", "Опис", "Опис_укр", "Тип_товару", "Ціна", "Валюта", "Одиниця_виміру", "Мінімальний_обсяг_замовлення", "Оптова_ціна", "Мінімальне_замовлення_опт", "Посилання_зображення", "Наявність", "Кількість", "Номер_групи", "Назва_групи", "Посилання_підрозділу", "Можливість_поставки", "Термін_поставки", "Спосіб_пакування", "Спосіб_пакування_укр", "Унікальний_ідентифікатор", "Ідентифікатор_товару", "Ідентифікатор_підрозділу", "Ідентифікатор_групи", "Виробник", "Країна_виробник", "Знижка", "ID_групи_різновидів", "Особисті_нотатки", "Продукт_на_сайті", "Термін_дії_знижки_від", "Термін_дії_знижки_до", "Ціна_від", "Ярлик", "HTML_заголовок", "HTML_заголовок_укр", "HTML_опис", "HTML_опис_укр", "Код_маркування_(GTIN)", "Номер_пристрою_(MPN)", "Вага,кг", "Ширина,см", "Висота,см", "Довжина,см", "Де_знаходиться_товар"];
     for (let i = 0; i < 24; i++) headers.push("Назва_Характеристики", "Одиниця_виміру_Характеристики", "Значення_Характеристики");
 
-    for (const offer of zakupusOffers_(source)) {
+    for (const offer of supplierSevenOffers_(source)) {
       if (BLACKLIST.some(badId => offer.toLowerCase().includes(badId.toLowerCase().trim()))) continue;
       const skuMatch = offer.match(/<vendorCode>([\s\S]*?)<\/vendorCode>/);
       const supplierSku = skuMatch ? cleanValue(skuMatch[1]).trim() : '';
@@ -240,12 +240,12 @@ function updateFeedUnlocked_() {
 
       pendingRows.push({supplierOfferId, supplierSku, row, buyPrice});
     }
-    console.log("Zakupus: parsed " + pendingRows.length + " products");
+    console.log("SupplierSeven: parsed " + pendingRows.length + " products");
 
     const feedMap = new Map();
     const purchaseByCode = new Map();
     for (const {supplierOfferId, supplierSku, row, buyPrice} of pendingRows) {
-      applyZakupusAvailability_(row, warehouse, supplierSku || supplierOfferId);
+      applySupplierSevenAvailability_(row, warehouse, supplierSku || supplierOfferId);
       let vendorCodeVal = supplierOfferId;
       let originalVendorCode = "";
       if (supplierSku) {
@@ -263,7 +263,7 @@ function updateFeedUnlocked_() {
       const finalUniqueId = scopedSku ? (promIdMap[scopedSku] || mappingMap[scopedSku] || '') : '';
       row[24] = finalUniqueId;
       row[25] = "";
-      row[32] = zakupusNote_(row[32]);
+      row[32] = supplierSevenNote_(row[32]);
 
       purchaseByCode.set(normKey_(vendorCodeVal), buyPrice);
       row[32] = supplierMarginNote_(row, buyPrice, row[32]);
@@ -284,7 +284,7 @@ function updateFeedUnlocked_() {
     const lastIndexByKey = new Map();
     const holes = new Set();
     codes0.forEach((r, i) => {
-      const key = normKey_(zakupusSourceSku_(r[0], externals0[i][0]));
+      const key = normKey_(supplierSevenSourceSku_(r[0], externals0[i][0]));
       if (!key) { holes.add(i); return; }
       if (lastIndexByKey.has(key)) holes.add(lastIndexByKey.get(key));
       lastIndexByKey.set(key, i);
@@ -336,7 +336,7 @@ function updateFeedUnlocked_() {
     const out24 = [], out31 = [], out32 = [], out1213 = [], out1516 = [], out37 = [];
 
     for (let i = 0; i < n; i++) {
-      const key = normKey_(zakupusSourceSku_(codes[i][0], externals[i][0]));
+      const key = normKey_(supplierSevenSourceSku_(codes[i][0], externals[i][0]));
       const row = feedMap.get(key);
       const notes = noteMap.get(key) || [];
 
@@ -361,7 +361,7 @@ function updateFeedUnlocked_() {
       const st = old32[i][0];
       const pricedRow = row.slice();
       NOTE_COLS.forEach((col, index) => { pricedRow[col] = lockVals[index][i][0]; });
-      const noteText = supplierMarginNote_(pricedRow, purchaseByCode.get(key), zakupusNote_(st));
+      const noteText = supplierMarginNote_(pricedRow, purchaseByCode.get(key), supplierSevenNote_(st));
       out32.push([noteFormulas[i][0] || (noteText.startsWith("=") ? "'" + noteText : noteText)]);
 
       out1213.push([row[12], row[13]]);
@@ -375,7 +375,7 @@ function updateFeedUnlocked_() {
       const product = row.slice();
       const rawSku = String(product[0]).trim();
       product[0] = rawSku + '-K';
-      product[25] = 'zakupus-' + rawSku;
+      product[25] = 'supplierSeven-' + rawSku;
       newRows.push(product);
     });
 
@@ -393,7 +393,7 @@ function updateFeedUnlocked_() {
     sheet.getRange(1, 1, 1, maxCols).setValues([finalHeaders]).setFontWeight("bold");
 
     if (n) {
-      updateZakupusExistingCodes_(sheet, codes);
+      updateSupplierSevenExistingCodes_(sheet, codes);
       NOTE_COLS.forEach((c, k) => writeIfChanged_(sheet, c + 1, lockOld[k], lockVals[k]));
       writeIfChanged_(sheet, 25, old24, out24);
       writeIfChanged_(sheet, 32, old31, out31);
@@ -414,7 +414,7 @@ function updateFeedUnlocked_() {
 
     if (newRows.length) {
       const padded = newRows.map(r => r.length === maxCols ? r : r.concat(new Array(maxCols - r.length).fill("")));
-      console.log("Zakupus: writing " + padded.length + " new rows");
+      console.log("SupplierSeven: writing " + padded.length + " new rows");
       sheet.getRange(n + 2, 1, padded.length, maxCols).setValues(padded);
 
       sheet.getRange(n + 2, 6, padded.length, 2).setWrapStrategy(SpreadsheetApp.WrapStrategy.CLIP);
@@ -432,7 +432,7 @@ function updateFeedUnlocked_() {
                 ". Пропущено из-за нулевой цены: " + skippedZeroPrice +
                 ". Пропущено дорогих: " + skippedExpensive);
   } catch (e) {
-    if (!e.retryZakupusDownload) console.error("Zakupus supplier update failed");
+    if (!e.retrySupplierSevenDownload) console.error("SupplierSeven supplier update failed");
     throw e;
   }
 }
@@ -475,7 +475,7 @@ function removeTriggers() {
 
 function updateFeed() {
   const lock = LockService.getScriptLock();
-  if (!lock.tryLock(1000)) { console.log('Zakupus operation already running'); return; }
+  if (!lock.tryLock(1000)) { console.log('SupplierSeven operation already running'); return; }
   try {
     const delays = [0, 5000, 12000];
     for (let i = 0; i < delays.length; i++) {
@@ -483,8 +483,8 @@ function updateFeed() {
       try {
         return updateFeedUnlocked_();
       } catch (error) {
-        if (!error.retryZakupusDownload || i === delays.length - 1) throw error;
-        console.warn('Zakupus XML: starting over from byte 0 (' + (i + 2) + '/' + delays.length + '): ' + error.message);
+        if (!error.retrySupplierSevenDownload || i === delays.length - 1) throw error;
+        console.warn('SupplierSeven XML: starting over from byte 0 (' + (i + 2) + '/' + delays.length + '): ' + error.message);
       }
     }
   } finally { lock.releaseLock(); }
@@ -492,13 +492,13 @@ function updateFeed() {
 
 function onOpen() { addFeedMenu_(); }
 
-function retryableZakupusDownloadError_(message) {
+function retryableSupplierSevenDownloadError_(message) {
   const error = new Error(message);
-  error.retryZakupusDownload = true;
+  error.retrySupplierSevenDownload = true;
   return error;
 }
 
-function fetchZakupusPart_(start, source) {
+function fetchSupplierSevenPart_(start, source) {
   const requestEnd = start + 24 * 1024 * 1024 - 1;
   const response = UrlFetchApp.fetch(SUPPLIER_FEED_URL, {
     headers: {Range: 'bytes=' + start + '-' + requestEnd, 'Accept-Encoding': 'identity'},
@@ -508,22 +508,22 @@ function fetchZakupusPart_(start, source) {
   const range = headers['content-range']?.match(/^bytes (\d+)-(\d+)\/(\d+)$/);
   const status = response.getResponseCode();
   if (status === 429 || status === 416 || status >= 500) {
-    throw retryableZakupusDownloadError_('Zakupus XML HTTP ' + status + ' at byte ' + start);
+    throw retryableSupplierSevenDownloadError_('SupplierSeven XML HTTP ' + status + ' at byte ' + start);
   }
   if (status !== 206 || !range || Number(range[1]) !== start) {
-    throw new Error('Zakupus XML: invalid HTTP byte range at ' + start);
+    throw new Error('SupplierSeven XML: invalid HTTP byte range at ' + start);
   }
   const end = Number(range[2]);
   const total = Number(range[3]);
   const version = headers.etag || headers['last-modified'] || '';
   if (end !== Math.min(requestEnd, total - 1) || (source && (source.total !== total || source.version !== version))) {
-    throw retryableZakupusDownloadError_('Zakupus XML changed during download');
+    throw retryableSupplierSevenDownloadError_('SupplierSeven XML changed during download');
   }
-  console.log('Zakupus XML: ' + Math.round((end + 1) * 100 / total) + '% received');
+  console.log('SupplierSeven XML: ' + Math.round((end + 1) * 100 / total) + '% received');
   return {text: response.getContentText('UTF-8'), end, total, version};
 }
 
-function* zakupusOffers_(first) {
+function* supplierSevenOffers_(first) {
   const overlap = 1024 * 1024;
   let part = first;
   let previousOffer = '';
@@ -533,14 +533,14 @@ function* zakupusOffers_(first) {
     if (previousOffer) {
       const position = text.indexOf(previousOffer);
       const closing = position < 0 ? -1 : text.indexOf('</offer>', position + previousOffer.length);
-      if (closing < 0) throw retryableZakupusDownloadError_('Zakupus XML: missing overlap offer at byte ' + (part.end + 1));
+      if (closing < 0) throw retryableSupplierSevenDownloadError_('SupplierSeven XML: missing overlap offer at byte ' + (part.end + 1));
       text = text.slice(closing + '</offer>'.length);
     }
     const entries = /(<offer\s[^>]*>)[\s\S]*?<\/offer>/g;
     let match;
     let offset = 0;
     while ((match = entries.exec(text)) !== null) {
-      if (/<offer\s/.test(match[0].slice(1))) throw new Error('Zakupus XML: malformed offer');
+      if (/<offer\s/.test(match[0].slice(1))) throw new Error('SupplierSeven XML: malformed offer');
       yield match[0];
       previousOffer = match[1];
       offset = entries.lastIndex;
@@ -548,18 +548,18 @@ function* zakupusOffers_(first) {
     }
     const tail = text.slice(offset);
     if (part.end + 1 === part.total) {
-      if (!count || /<offer\s/.test(tail) || !/<\/offers>\s*<\/shop>\s*<\/yml_catalog>\s*$/.test(tail)) throw new Error('Zakupus XML: incomplete catalog');
+      if (!count || /<offer\s/.test(tail) || !/<\/offers>\s*<\/shop>\s*<\/yml_catalog>\s*$/.test(tail)) throw new Error('SupplierSeven XML: incomplete catalog');
       return;
     }
-    if (!offset || tail.length > overlap / 8) throw new Error('Zakupus XML: no offer boundary in range');
-    part = fetchZakupusPart_(part.end + 1 - overlap, first);
+    if (!offset || tail.length > overlap / 8) throw new Error('SupplierSeven XML: no offer boundary in range');
+    part = fetchSupplierSevenPart_(part.end + 1 - overlap, first);
   }
 }
 
-function loadZakupusWarehouse_() {
+function loadSupplierSevenWarehouse_() {
   const response = UrlFetchApp.fetch(PORTFOLIO_CONFIG.WAREHOUSE_FEED_URL);
   const xml = response.getContentText('UTF-8');
-  if (!/<\/catalog>\s*$/.test(xml)) throw new Error('Zakupus warehouse feed incomplete');
+  if (!/<\/catalog>\s*$/.test(xml)) throw new Error('SupplierSeven warehouse feed incomplete');
   const result = new Map();
   for (const match of xml.matchAll(/<offer>([\s\S]*?)<\/offer>/g)) {
     const field = tag => match[1].match(new RegExp('<' + tag + '>([\\s\\S]*?)</' + tag + '>'))?.[1]?.trim();
@@ -571,11 +571,11 @@ function loadZakupusWarehouse_() {
       result.set(sku, {stock:Math.max(0, stock - reserve), remainder});
     }
   }
-  if (!result.size) throw new Error('Zakupus warehouse feed has no valid stock');
+  if (!result.size) throw new Error('SupplierSeven warehouse feed has no valid stock');
   return result;
 }
 
-function applyZakupusAvailability_(row, warehouse, sku) {
+function applySupplierSevenAvailability_(row, warehouse, sku) {
   const item = warehouse.get(String(sku || row[0]).replace(/\/DR$/i, '').trim());
   row[16] = '';
   row[37] = 'Склад не підтверджено';
@@ -583,7 +583,7 @@ function applyZakupusAvailability_(row, warehouse, sku) {
   if (item.stock > 0) {
     row[15] = '+';
     row[16] = item.stock;
-    row[37] = 'На складі Zakupus';
+    row[37] = 'На складі SupplierSeven';
     return;
   }
   if (item.remainder <= 0) {
@@ -593,21 +593,21 @@ function applyZakupusAvailability_(row, warehouse, sku) {
     return;
   }
   row[15] = '!';
-  row[37] = 'Закупка 1–3 дні';
+  row[37] = 'Постачальник 1–3 дні';
 }
 
-function syncZakupusWarehouse() {
+function syncSupplierSevenWarehouse() {
   const lock = LockService.getScriptLock();
-  if (!lock.tryLock(1000)) throw new Error('Zakupus update is running, retry stock sync later');
+  if (!lock.tryLock(1000)) throw new Error('SupplierSeven update is running, retry stock sync later');
   try {
-    const warehouse = loadZakupusWarehouse_();
+    const warehouse = loadSupplierSevenWarehouse_();
     const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Лист1');
     const count = sheet.getLastRow() - 1;
-    if (count < 1) throw new Error('Zakupus product sheet empty');
+    if (count < 1) throw new Error('SupplierSeven product sheet empty');
     const identities = sheet.getRange(2,1,count,2).getDisplayValues();
     const externalIds = sheet.getRange(2, 26, count, 1).getDisplayValues();
     const states = identities.map((row, i) => {
-      applyZakupusAvailability_(row, warehouse, zakupusSourceSku_(row[0], externalIds[i][0]));
+      applySupplierSevenAvailability_(row, warehouse, supplierSevenSourceSku_(row[0], externalIds[i][0]));
       return [row[15], row[16]];
     });
     const labels = identities.map(row => [row[37]]);
@@ -629,16 +629,16 @@ function supplierMarginNote_(row, purchasePrice, currentNotes) {
       !Number.isFinite(price) || price <= 0 || !Number.isFinite(discount)) return current;
 
   const amount = Number((price - discount - purchasePrice).toFixed(2));
-  const generated = /^-?\d+(?:\.\d+)? uah zakupus$/i;
+  const generated = /^-?\d+(?:\.\d+)? uah supplierSeven$/i;
   const labels = current.split(',').map(label => label.trim())
     .filter(label => label && !generated.test(label));
-  return [...new Set(labels), amount + ' uah zakupus'].join(', ');
+  return [...new Set(labels), amount + ' uah supplierSeven'].join(', ');
 }
 
-function zakupusSourceSku_(value, externalId) {
+function supplierSevenSourceSku_(value, externalId) {
   const sku = String(value ?? '').trim();
   const raw = sku.slice(0, -2);
-  return sku.endsWith('-K') && raw && (!/\p{L}/u.test(raw) || String(externalId ?? '').trim() === 'zakupus-' + raw) ? raw : sku;
+  return sku.endsWith('-K') && raw && (!/\p{L}/u.test(raw) || String(externalId ?? '').trim() === 'supplierSeven-' + raw) ? raw : sku;
 }
 
 function addSupplierSuffixToExistingSkus() {
@@ -673,7 +673,7 @@ function addSupplierSuffixToExistingSkus() {
   } finally { lock.releaseLock(); }
 }
 
-function updateZakupusExistingCodes_(sheet, codes) {
+function updateSupplierSevenExistingCodes_(sheet, codes) {
   const needsSuffix = value => {
     const sku = String(value ?? '').trim();
     return /[0-9]/.test(sku) && !/\p{L}/u.test(sku) && !(value instanceof Date);
