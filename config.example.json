@@ -1,0 +1,10 @@
+{
+  "SUPPLIER_FEED_URL": "",
+  "WAREHOUSE_FEED_URL": "",
+  "COMM_URL": "",
+  "MAPPING_SHEET_ID": "",
+  "BLACKLIST": [],
+  "MIN_BUY_PRICE": null,
+  "MAX_BUY_PRICE": null,
+  "PRICING_TIERS": []
+}
